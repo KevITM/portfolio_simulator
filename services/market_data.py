@@ -1,22 +1,25 @@
 import yfinance as yf
 from typing import Dict, Optional
+from datetime import date, timedelta
 
 class MarketDataService:
-    """Servicio dedicado a extraer datos financieros de internet vía Yahoo Finance."""
+    """Servicio dedicado a extraer datos financieros de internet."""
     
     @staticmethod
-    def get_todays_market_data(ticker: str) -> Optional[Dict[str, float]]:
+    def get_market_data_for_date(ticker: str, target_date: date) -> Optional[Dict[str, float]]:
         """
-        Descarga los datos de la jornada actual (o la última disponible).
-        Retorna un diccionario con los precios de Cierre, Mínimo y Máximo.
+        Descarga los datos de una fecha específica.
         """
+        # yfinance requiere que el end_date sea exclusivo (el día siguiente)
+        end_date = target_date + timedelta(days=1)
+        
         stock = yf.Ticker(ticker)
-        history = stock.history(period="1d")
+        history = stock.history(start=target_date, end=end_date)
         
         if history.empty:
             return None
             
-        latest = history.iloc[-1]
+        latest = history.iloc[0]
         
         return {
             "close": float(latest["Close"]),
