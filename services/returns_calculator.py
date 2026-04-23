@@ -1,15 +1,29 @@
-from datetime import datetime
+class ReturnsCalculator:
+    """Servicio dedicado a calcular las métricas de rendimiento del portafolio."""
 
+    @staticmethod
+    def calculate_net_return(portfolio) -> float:
+        """
+        Calcula la rentabilidad neta porcentual del portafolio considerando 
+        el valor actual de los activos, los dividendos y las comisiones pagadas.
+        """
+        total_invested = 0.0
+        current_total_value = 0.0
+        total_dividends = 0.0
 
-def calculate_net_return(initial_value: float, final_value: float, fees: float = 0.0) -> float:
-    if initial_value == 0:
-        return 0.0
-    return (final_value - initial_value - fees) / initial_value
+        for asset in portfolio.assets.values():
+            total_invested += asset.purchase_price * asset.quantity
+            current_total_value += asset.current_value()
+            
+            if hasattr(asset, 'dividends_received'):
+                total_dividends += asset.dividends_received
 
+        total_commissions = sum(tx.commission for tx in portfolio.transactions)
 
-def annualized_return(initial_value: float, final_value: float, start_date: datetime, end_date: datetime, fees: float = 0.0) -> float:
-    elapsed_years = (end_date - start_date).days / 365.25
-    if elapsed_years <= 0:
-        return 0.0
-    net_return = calculate_net_return(initial_value, final_value, fees)
-    return (1 + net_return) ** (1 / elapsed_years) - 1
+        if total_invested == 0:
+            return 0.0
+
+a        net_profit = (current_total_value - total_invested) + total_dividends - total_commissions
+        net_return_percentage = (net_profit / total_invested) * 100
+
+        return net_return_percentage
