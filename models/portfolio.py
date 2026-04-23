@@ -12,6 +12,35 @@ class Portfolio:
         self.transactions: List[Transaction] = []
         self.broker = broker
 
+
+    def to_dict(self) -> dict:
+        """Convierte el estado actual del portafolio a un diccionario."""
+        return {
+            "cash_balance": self.cash_balance,
+            "transactions": [
+                {
+                    "type": tx.tx_type,
+                    "asset": tx.asset_symbol,
+                    "price": tx.price,
+                    "quantity": tx.quantity,
+                    "commission": tx.commission,
+                    "timestamp": tx.timestamp.isoformat()
+                } for tx in self.transactions
+            ]
+            # Nota para tu desarrollo: Aquí también deberías serializar self.assets 
+            # dependiendo de si son Stock, CDT o Bond.
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict, broker):
+        """Reconstruye el objeto Portfolio a partir de un diccionario."""
+        portfolio = cls(initial_cash=data.get("cash_balance", 0.0), broker=broker)
+        
+        # Aquí reconstruirías las transacciones y los activos
+        # iterando sobre data.get("transactions", [])
+        
+        return portfolio
+
     def buy_stock(self, ticker: str, quantity: float, attempted_price: float) -> bool:
         """Ejecuta una orden de compra validando reglas de mercado y capital."""
         market_data = MarketDataService.get_todays_market_data(ticker)
