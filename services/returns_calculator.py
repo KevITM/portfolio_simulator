@@ -1,29 +1,31 @@
-class ReturnsCalculator:
-    """Servicio dedicado a calcular las métricas de rendimiento del portafolio."""
+from datetime import date
+from services.market_data import MarketDataService
 
+class ReturnsCalculator:
+    
     @staticmethod
-    def calculate_net_return(portfolio) -> float:
-        """
-        Calcula la rentabilidad neta porcentual del portafolio considerando 
-        el valor actual de los activos, los dividendos y las comisiones pagadas.
-        """
+    def calculate_net_return(portfolio, observation_date: date) -> float:
         total_invested = 0.0
         current_total_value = 0.0
-        total_dividends = 0.0
 
-        for asset in portfolio.assets.values():
-            total_invested += asset.purchase_price * asset.quantity
-            current_total_value += asset.current_value()
+        for symbol, asset in portfolio.assets.items():
+            invested = asset.purchase_price * asset.quantity
+            total_invested += invested
             
-            if hasattr(asset, 'dividends_received'):
-                total_dividends += asset.dividends_received
+            # Polimorfismo en acción:
+            if asset.__class__.__name__ == "Stock":
+                # Idealmente, esto se optimiza descargando todos los tickers de un solo golpe
+                market_data = MarketDataService.get_market_data_for_date(symbol, observation_date)
+                price = market_data['close'] if market_data else asset.purchase_price
+                current_total_value += asset.current_value(observation_date, price)
+            else:
+                # CDT o Bonos se calculan solos
+                current_total_value += asset.current_value(observation_date)
 
         total_commissions = sum(tx.commission for tx in portfolio.transactions)
 
         if total_invested == 0:
             return 0.0
 
-a        net_profit = (current_total_value - total_invested) + total_dividends - total_commissions
-        net_return_percentage = (net_profit / total_invested) * 100
-
-        return net_return_percentage
+        net_profit = (current_total_value - total_invested) - total_commissions
+        return (net_profit / total_invested) * 100
