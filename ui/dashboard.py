@@ -1,13 +1,14 @@
 import streamlit as st
 from datetime import date
 import pandas as pd
+import plotly.express as px
 
 # Importaciones de tu arquitectura
 from models.portfolio import Portfolio
 from models.broker import Broker
 from services.storage import StorageService
 from services.market_data import MarketDataService
-# from services.returns_calculator import ReturnsCalculator # Descomentar cuando esté listo
+from services.returns_calculator import ReturnsCalculator # Descomentar cuando esté listo
 
 TICKERS = [
     "EC", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", 
@@ -45,6 +46,15 @@ def render_trade_form():
             
         with col2:
             selected_ticker = st.selectbox("Activo", TICKERS)
+        
+        with col3:
+            if portfolio.assets:
+                # Calculamos la rentabilidad en tiempo real
+                net_return = ReturnsCalculator.calculate_net_return(portfolio)
+                st.metric(label="Rentabilidad Neta", value=f"{net_return:.2f}%")
+            else:
+                st.metric(label="Rentabilidad Neta", value="0.00%")
+
             
         tx_type = st.radio("Tipo de Orden", ["Compra", "Venta"], horizontal=True)
         quantity = st.number_input("Cantidad a transar", min_value=1.0, step=1.0)
@@ -100,21 +110,31 @@ def render_dashboard():
     chart_col, tx_col = st.columns([2, 1])
 
     with chart_col:
-        st.subheader("Evolución del Portafolio")
-        st.info("Aquí inyectaremos los gráficos de Matplotlib o st.line_chart()")
+        st.subheader("📊 Análisis del Portafolio")
         
-        # Opcional: Mostrar tabla del historial temporalmente para depuración
-        if portfolio.transactions:
-            st.subheader("Historial de Transacciones")
-            tx_data = [{
-                "Fecha": t.timestamp.strftime("%Y-%m-%d %H:%M"),
-                "Tipo": t.tx_type, 
-                "Activo": t.asset_symbol, 
-                "Cant.": t.quantity, 
-                "Precio": f"${t.price:,.2f}", 
-                "Comisión": f"${t.commission:,.2f}"
-            } for t in portfolio.transactions]
-            st.dataframe(pd.DataFrame(tx_data), use_container_width=True)
+        if not portfolio.assets:
+            st.info("El portafolio está vacío. Realiza tu primera compra para ver las analíticas.")
+        else:
+            # Pestañas para organizar la UI limpiamente
+            tab1, tab2 = st.tabs(["Composición (Pie)", "Rentabilidad por Activo (Bar)"])
+            
+            with tab1:
+                # Preparamos los datos para el Pie Chart
+                pie_data = []
+                for symbol, asset in portfolio.assets.items():
+                    # Para simplificar en este paso, usamos el valor de compra total
+                    # Luego lo cambiaremos por asset.current_value()
+                    total_value = asset.quantity * asset.purchase_price
+                    pie_data.append({"Activo": symbol, "Valor": total_value})
+                
+                df_pie = pd.DataFrame(pie_data)
+                fig_pie = px.pie(df_pie, values='Valor', names='Activo', 
+                                 title="Distribución del Capital Inicial",
+                                 hole=0.4) # Un "donut chart" se ve más moderno
+                st.plotly_chart(fig_pie, use_container_width=True)
+
+            with tab2:
+                st.info("Aquí conectaremos el cálculo de rendimiento individual pronto.")
 
     with tx_col:
         render_trade_form()
