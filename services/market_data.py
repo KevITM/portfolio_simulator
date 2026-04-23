@@ -1,12 +1,25 @@
 import yfinance as yf
-
+from typing import Dict, Optional
 
 class MarketDataService:
-    def get_price(self, symbol: str) -> float:
-        ticker = yf.Ticker(symbol)
-        data = ticker.history(period="1d")
-        return float(data['Close'].iloc[-1]) if not data.empty else 0.0
-
-    def get_dividends(self, symbol: str):
-        ticker = yf.Ticker(symbol)
-        return ticker.dividends
+    """Servicio dedicado a extraer datos financieros de internet vía Yahoo Finance."""
+    
+    @staticmethod
+    def get_todays_market_data(ticker: str) -> Optional[Dict[str, float]]:
+        """
+        Descarga los datos de la jornada actual (o la última disponible).
+        Retorna un diccionario con los precios de Cierre, Mínimo y Máximo.
+        """
+        stock = yf.Ticker(ticker)
+        history = stock.history(period="1d")
+        
+        if history.empty:
+            return None
+            
+        latest = history.iloc[-1]
+        
+        return {
+            "close": float(latest["Close"]),
+            "low": float(latest["Low"]),
+            "high": float(latest["High"])
+        }
