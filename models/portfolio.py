@@ -12,7 +12,42 @@ class Portfolio:
         self.transactions: List[Transaction] = []
         self.broker = broker
 
+    def to_dict(self):
+        return {
+            "cash_balance": self.cash_balance,
+            "transactions": [vars(tx) for tx in self.transactions],
+            "assets": {
+                symbol: {
+                    "type": asset.__class__.__name__,
+                    "data": vars(asset)
+                } for symbol, asset in self.assets.items()
+            }
+        }
 
+    @classmethod
+    def from_dict(cls, data, broker):
+        portfolio = cls(data.get("cash_balance", 0.0), broker)
+        
+        # Reconstruir Transacciones
+        for tx_data in data.get("transactions", []):
+            tx = Transaction(tx_data['tx_type'], tx_data['asset_symbol'], 
+                             tx_data['price'], tx_data['quantity'], tx_data['commission'])
+            portfolio.transactions.append(tx)
+            
+        # Reconstruir Activos por tipo (Polimorfismo)
+        for symbol, info in data.get("assets", {}).items():
+            type_name = info["type"]
+            d = info["data"]
+            if type_name == "Stock":
+                asset = Stock(d['ticker'], d['quantity'], d['purchase_price'])
+            elif type_name == "CDT":
+                asset = CDT(d['symbol'], d['purchase_price'], d['rate_ea'], d['term_days'])
+                asset.accrued_interest = d.get('accrued_interest', 0.0)
+            # Agregar lógica para Bond...
+            portfolio.assets[symbol] = asset
+            
+        return portfolio
+        
     def to_dict(self) -> dict:
         """Convierte el estado actual del portafolio a un diccionario."""
         return {
