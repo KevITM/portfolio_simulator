@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  simulador_portafolio:
+    build: .
+    container_name: simulador_inversion
+    ports:
+      - "8501:8501"
+    volumes:
+      # Mapea la carpeta local 'data' a la carpeta '/app/data' del contenedor
+      # Así, tu JSON sobrevive aunque borres el contenedor
+      - ./data:/app/data
+    restart: unless-stopped

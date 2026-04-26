@@ -1,0 +1,19 @@
+# Control de versiones
+.git
+.gitignore
+
+# Entornos virtuales locales
+venv/
+env/
+.venv/
+
+# Caché y compilados de Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Archivos de estado de la aplicación
+# (No queremos quemar el JSON histórico en la imagen de Docker, 
+# eso se maneja externamente con los volúmenes del docker-compose)
+data/
