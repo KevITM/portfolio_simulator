@@ -1,12 +1,11 @@
 from datetime import datetime
-from models.asset import Asset
 
 class Transaction:
-    """Registra los detalles de una operación de compra o venta."""
-    def __init__(self, tx_type: str, asset_symbol: str, price: float, quantity: float, commission: float):
-        self.tx_type = tx_type  # "BUY" o "SELL"
+    def __init__(self, tx_type: str, asset_symbol: str, price: float, quantity: float, commission: float, timestamp: datetime = None):
+        self.tx_type = tx_type
         self.asset_symbol = asset_symbol
         self.price = price
         self.quantity = quantity
         self.commission = commission
-        self.timestamp = datetime.now()
+        # Si pasamos un timestamp lo usa, si no, usa el actual
+        self.timestamp = timestamp if timestamp else datetime.now()

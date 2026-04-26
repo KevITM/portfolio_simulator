@@ -3,12 +3,13 @@ from datetime import date
 import pandas as pd
 import plotly.express as px
 
-# Importaciones de tu arquitectura
+# Importaciones de la arquitectura
 from models.portfolio import Portfolio
 from models.broker import Broker
 from services.storage import StorageService
 from services.market_data import MarketDataService
-from services.returns_calculator import ReturnsCalculator # Descomentar cuando esté listo
+from services.returns_calculator import ReturnsCalculator
+from utils.helpers import generate_history_chart
 
 TICKERS = [
     "EC", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", 
@@ -16,127 +17,119 @@ TICKERS = [
 ]
 
 def init_session_state():
-    """
-    Inicializa el portafolio en la sesión de Streamlit. 
-    Esto evita leer el disco cada vez que el usuario hace un clic.
-    """
+    """Inicializa el estado persistente en la memoria de la sesión."""
     if 'portfolio' not in st.session_state:
-        broker = Broker(commission_rate=0.01) # 1% de comisión según tu plan
+        broker = Broker(commission_rate=0.01)
         saved_data = StorageService.load_state()
-        
         if saved_data:
-            # Reconstruimos desde el JSON
             st.session_state.portfolio = Portfolio.from_dict(saved_data, broker)
         else:
-            # Creamos uno nuevo con un capital inicial base
             st.session_state.portfolio = Portfolio(initial_cash=10000000.0, broker=broker)
 
 def render_trade_form():
-    """Renderiza el formulario de operaciones y maneja su lógica."""
-    st.subheader("📝 Nueva Operación")
-    
-    # Obtenemos la referencia en memoria del portafolio actual
+    """Renderiza la lógica de consulta de mercado y ejecución de órdenes."""
+    st.subheader("📝 Operaciones de Mercado")
     portfolio = st.session_state.portfolio
 
-    with st.form("trade_form"):
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            target_date = st.date_input("Fecha", max_value=date.today())
-            
-        with col2:
-            selected_ticker = st.selectbox("Activo", TICKERS)
-        
-        with col3:
-            if portfolio.assets:
-                # Calculamos la rentabilidad en tiempo real
-                net_return = ReturnsCalculator.calculate_net_return(portfolio)
-                st.metric(label="Rentabilidad Neta", value=f"{net_return:.2f}%")
+    # 1. SELECTORES DE ENTRADA (Fuera del formulario para reactividad)
+    col_date, col_ticker = st.columns(2)
+    with col_date:
+        target_date = st.date_input("Fecha de interés", value=date.today(), max_value=date.today(), key="global_date")
+    with col_ticker:
+        selected_ticker = st.selectbox("Activo a consultar", TICKERS, key="global_ticker")
+
+    # 2. BOTÓN DE CONSULTA PREVIA
+    # Este botón debe estar fuera del st.form para que las métricas se actualicen al instante
+    if st.button(f"🔍 Consultar Rango de {selected_ticker}"):
+        with st.spinner("Consultando Yahoo Finance..."):
+            data = MarketDataService.get_market_data_for_date(selected_ticker, target_date)
+            if data:
+                st.session_state['last_market_data'] = data
+                st.session_state['last_ticker'] = selected_ticker
+                st.session_state['last_date'] = target_date
             else:
-                st.metric(label="Rentabilidad Neta", value="0.00%")
+                st.error("No se encontraron datos para esta fecha.")
 
-            
-        tx_type = st.radio("Tipo de Orden", ["Compra", "Venta"], horizontal=True)
-        quantity = st.number_input("Cantidad a transar", min_value=1.0, step=1.0)
-        attempted_price = st.number_input("Precio objetivo", min_value=0.0, help="Debe estar entre el min/max del día.")
-        
-        submitted = st.form_submit_button("Consultar y Ejecutar")
-        
-        if submitted:
-            st.info(f"Consultando mercado para {selected_ticker}...")
-            market_data = MarketDataService.get_market_data_for_date(selected_ticker, target_date)
-            
-            if market_data:
-                st.success(f"Cierre: ${market_data['close']:.2f} | Mín: ${market_data['low']:.2f} | Máx: ${market_data['high']:.2f}")
-                
-                if tx_type == "Compra":
-                    # Intentamos ejecutar la lógica de negocio
-                    if portfolio.buy_stock(selected_ticker, quantity, attempted_price):
-                        # Si fue exitoso, persistimos en disco
-                        StorageService.save_state(portfolio.to_dict())
-                        st.success("Transacción registrada con éxito.")
-                        st.rerun() # Fuerza la recarga de la página para actualizar los KPIs
-                    else:
-                        st.error("Rechazada: Verifica el rango de precio o tus fondos disponibles.")
-                else:
-                    st.warning("La lógica de venta aún no está implementada en el modelo.")
-            else:
-                st.error("No hay datos de mercado para esta fecha (mercado cerrado).")
-
-def render_dashboard():
-    """Punto de entrada principal de la interfaz."""
-    st.set_page_config(page_title="Simulador de Portafolio", layout="wide")
-    
-    # 1. Cargar estado en memoria
-    init_session_state()
-    portfolio = st.session_state.portfolio
-
-    # 2. Renderizar Encabezado
-    st.title("📈 Simulador de Portafolio de Inversión")
-    st.markdown("Gestión y monitoreo de rentabilidad de activos financieros.")
-
-    # 3. Renderizar KPIs (Indicadores Clave)
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.metric(label="Efectivo Disponible", value=f"${portfolio.cash_balance:,.2f}")
-    with col2:
-        st.metric(label="Operaciones Realizadas", value=f"{len(portfolio.transactions)}")
-    with col3:
-        st.metric(label="Rentabilidad Neta", value="Pendiente") # Se conectará a ReturnsCalculator
+    # Mostrar métricas si hay una consulta previa exitosa
+    if 'last_market_data' in st.session_state:
+        d = st.session_state['last_market_data']
+        st.markdown(f"**Datos del {st.session_state['last_date']} para {st.session_state['last_ticker']}:**")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Mínimo", f"${d['low']:,.2f}")
+        m2.metric("Cierre", f"${d['close']:,.2f}")
+        m3.metric("Máximo", f"${d['high']:,.2f}")
 
     st.divider()
 
-    # 4. Renderizar Cuerpo Principal
-    chart_col, tx_col = st.columns([2, 1])
-
-    with chart_col:
-        st.subheader("📊 Análisis del Portafolio")
+    # 3. FORMULARIO DE EJECUCIÓN (Agrupa la transacción)
+    with st.form("execution_form"):
+        st.markdown("### Detalles de la Orden")
+        tx_type = st.radio("Acción", ["Compra", "Venta"], horizontal=True)
+        quantity = st.number_input("Cantidad de unidades", min_value=1.0, step=1.0)
+        attempted_price = st.number_input("Precio de ejecución ($)", min_value=0.0)
         
-        if not portfolio.assets:
-            st.info("El portafolio está vacío. Realiza tu primera compra para ver las analíticas.")
+        submitted = st.form_submit_button("Confirmar Transacción")
+        
+        if submitted:
+            m_data = st.session_state.get('last_market_data')
+            current_ticker = st.session_state.get('last_ticker')
+
+            if m_data and current_ticker == selected_ticker:
+                # Usamos try/except para capturar las reglas de negocio
+                try:
+                    if tx_type == "Compra":
+                        portfolio.buy_stock(selected_ticker, quantity, attempted_price, tx_date=st.session_state.get('last_date'))
+                    elif tx_type == "Venta":
+                        portfolio.sell_stock(selected_ticker, quantity, attempted_price, m_data['low'], m_data['high'], tx_date=st.session_state.get('last_date'))
+                    
+                    # Si llegamos a esta línea, ningún ValueError fue lanzado
+                    StorageService.save_state(portfolio.to_dict())
+                    st.success(f"✅ ¡Operación de {tx_type} completada exitosamente!")
+                    st.rerun()
+                    
+                except ValueError as error_message:
+                    # Aquí Streamlit captura el mensaje exacto de tu backend y lo muestra en rojo
+                    st.error(f"❌ Transacción rechazada: {error_message}")
+            else:
+                st.warning("Debes consultar primero el rango de precios del activo seleccionado arriba.")
+
+def render_dashboard():
+    """Renderiza el layout principal y los componentes visuales."""
+    st.set_page_config(page_title="Portfolio Simulator Pro", layout="wide", page_icon="📈")
+    init_session_state()
+    portfolio = st.session_state.portfolio
+
+    st.title("📈 Simulador de Portafolio de Inversión")
+    
+    # KPIs Superiores
+    kpi1, kpi2, kpi3 = st.columns(3)
+    kpi1.metric("Liquidez (Cash)", f"${portfolio.cash_balance:,.2f}")
+    kpi2.metric("Activos en Cartera", f"{len(portfolio.assets)}")
+    
+    net_ret = ReturnsCalculator.calculate_net_return(portfolio, date.today())
+    kpi3.metric("Rentabilidad Neta", f"{net_ret:.2f}%", delta=f"{net_ret:.2f}%")
+
+    st.divider()
+
+    # Cuerpo del Dashboard
+    col_main, col_side = st.columns([2, 1])
+
+    with col_main:
+        st.subheader("📊 Visualización de Datos")
+        if not portfolio.transactions:
+            st.info("Inicia una transacción para generar el historial gráfico.")
         else:
-            # Pestañas para organizar la UI limpiamente
-            tab1, tab2 = st.tabs(["Composición (Pie)", "Rentabilidad por Activo (Bar)"])
-            
-            with tab1:
-                # Preparamos los datos para el Pie Chart
-                pie_data = []
-                for symbol, asset in portfolio.assets.items():
-                    # Para simplificar en este paso, usamos el valor de compra total
-                    # Luego lo cambiaremos por asset.current_value()
-                    total_value = asset.quantity * asset.purchase_price
-                    pie_data.append({"Activo": symbol, "Valor": total_value})
-                
-                df_pie = pd.DataFrame(pie_data)
-                fig_pie = px.pie(df_pie, values='Valor', names='Activo', 
-                                 title="Distribución del Capital Inicial",
-                                 hole=0.4) # Un "donut chart" se ve más moderno
-                st.plotly_chart(fig_pie, use_container_width=True)
+            t_history, t_alloc = st.tabs(["Línea de Tiempo", "Asignación de Activos"])
+            with t_history:
+                fig_line = generate_history_chart(portfolio)
+                if fig_line: st.plotly_chart(fig_line, use_container_width=True)
+            with t_alloc:
+                if portfolio.assets:
+                    pie_df = pd.DataFrame([{"Activo": s, "Valor": a.quantity * a.purchase_price} 
+                                         for s, a in portfolio.assets.items()])
+                    st.plotly_chart(px.pie(pie_df, values='Valor', names='Activo', hole=0.4), use_container_width=True)
 
-            with tab2:
-                st.info("Aquí conectaremos el cálculo de rendimiento individual pronto.")
-
-    with tx_col:
+    with col_side:
         render_trade_form()
 
 if __name__ == "__main__":
