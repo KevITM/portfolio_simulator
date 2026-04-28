@@ -92,7 +92,13 @@ class Portfolio:
         return portfolio
 
     def buy_stock(self, ticker: str, quantity: float, attempted_price: float, tx_date: date = None) -> bool:
-        """Compra acciones validando fondos y rangos. Usa tx_date para la historia."""
+        """Compra acciones validando fondos, rangos y calendario bursátil."""
+        fecha_operacion = tx_date or date.today()
+        
+        # 1. Nueva Regla: Bloqueo de Fines de Semana
+        if fecha_operacion.weekday() >= 5:
+            raise ValueError(f"Operación rechazada: El mercado bursátil está cerrado los fines de semana ({fecha_operacion}).")
+
         # Obtenemos datos según la fecha de la transacción para validar el rango histórico
         m_data = MarketDataService.get_market_data_for_date(ticker, tx_date or date.today())
         
@@ -124,7 +130,13 @@ class Portfolio:
         return True
 
     def sell_stock(self, ticker: str, quantity: float, attempted_price: float, m_low: float, m_high: float, tx_date: date = None) -> bool:
-        """Vende acciones validando existencia y rangos."""
+        """Vende acciones validando existencia, rangos y calendario bursátil."""
+        fecha_operacion = tx_date or date.today()
+        
+        # 1. Nueva Regla: Bloqueo de Fines de Semana
+        if fecha_operacion.weekday() >= 5:
+            raise ValueError(f"Operación rechazada: El mercado bursátil está cerrado los fines de semana ({fecha_operacion}).")
+
         if ticker not in self.assets or not isinstance(self.assets[ticker], Stock):
             raise ValueError(f"No posees {ticker} en tu inventario.")
             
